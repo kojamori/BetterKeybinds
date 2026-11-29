@@ -8,43 +8,34 @@ namespace BetterKeybinds;
 
 public static class Utils
 {
-    public static string GetDisplayName(CustomKey key)
+    public static string GetDisplayKeybind(CustomKey key)
     {
-        string modifiers = "";
+        if (key.keys.Length == 0)
+            return "None";
 
-        if (key.leftCtrl)
-            modifiers += "Left Ctrl + ";
+        var names = new List<string>();
 
-        if (key.rightCtrl)
-            modifiers += "Right Ctrl + ";
+        // ReSharper disable once LoopCanBeConvertedToQuery
+        foreach (var keyCode in key.keys)
+        {
+            names.Add(GetKeyName(keyCode));
+        }
 
-        if (key.leftShift)
-            modifiers += "Left Shift + ";
-
-        if (key.rightShift)
-            modifiers += "Right Shift + ";
-
-        if (key.leftAlt)
-            modifiers += "Left Alt + ";
-
-        if (key.rightAlt)
-            modifiers += "Right Alt + ";
-
-        return modifiers + GetKeyName(key.key);
+        return string.Join(" + ", names);
     }
 
     private static string GetKeyName(KeyCode key)
     {
         return key switch
         {
-            KeyCode.Return => "Enter",
-            KeyCode.Comma => ">",
-            KeyCode.Period => "<",
+            KeyCode.Return => "Return",
+            KeyCode.Comma => "Comma",
+            KeyCode.Period => "Period",
 
             KeyCode.LeftBracket => "[",
             KeyCode.RightBracket => "]",
 
-            KeyCode.KeypadEnter => "Enter",
+            KeyCode.KeypadEnter => "Keypad Enter",
 
             KeyCode.UpArrow => "Up",
             KeyCode.DownArrow => "Down",

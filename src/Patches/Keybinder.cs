@@ -1,133 +1,67 @@
-﻿using System;
-
+﻿
+using System;
 using HarmonyLib;
 using SFS.Input;
 using UnityEngine;
 
 namespace BetterKeybinds;
 
-// Patch Keybinder so it can listen to new modifiers
-[HarmonyPatch(typeof(KeyBinder), nameof(KeyBinder.ProcessInput))]
-public static class KeyBinder_ProcessInput_Patch
+[HarmonyPatch(typeof(KeyBinder), nameof(KeyBinder.Initialize))]
+public static class KeyBinder_Initialize_Patch
 {
     public static bool Prefix(
+        KeyBinder __instance,
+        GameObject holder,
+        KeybindingsPC.Key key,
+        KeybindingsPC.Key defaultKey,
+        Action apply,
+        ref GameObject ___holder,
         ref KeybindingsPC.Key ___key,
-        Action ___apply,
-        TMPro.TMP_Text ___text)
+        ref KeybindingsPC.Key ___defaultKey,
+        ref Action ___apply)
     {
-        if (___key is not CustomKey key)
+        if (key is not CustomKey customKey)
             return true;
 
-        if (!Input.anyKeyDown)
-            return false;
+        // Preserve vanilla initialization.
+        ___holder = holder;
+        ___key = key;
+        ___defaultKey = defaultKey;
+        ___apply = apply;
 
-        foreach (KeyCode keyCode in Enum.GetValues(typeof(KeyCode)))
+        __instance.text.text = Utils.GetDisplayKeybind(customKey);
+
+        __instance.button.onClick += () =>
         {
-            if (!Input.GetKeyDown(keyCode))
-                continue;
+            KeybindScreen.Open(
+                BetterModKeybindings.GetDisplayName(customKey),
+                customKey,
+                result =>
+                {
+                    customKey.SetKeys(result.keys);
+                    apply();
+                    __instance.text.text = Utils.GetDisplayKeybind(customKey);
+                }
+            );
+        };
 
-            key.key = keyCode;
-
-            key.leftCtrl = Input.GetKey(KeyCode.LeftControl);
-            key.rightCtrl = Input.GetKey(KeyCode.RightControl);
-
-            key.leftShift = Input.GetKey(KeyCode.LeftShift);
-            key.rightShift = Input.GetKey(KeyCode.RightShift);
-
-            key.leftAlt = Input.GetKey(KeyCode.LeftAlt);
-            key.rightAlt = Input.GetKey(KeyCode.RightAlt);
-
-            // for backwards compatibility
-            key.ctrl = key.leftCtrl || key.rightCtrl;
-
-            // The primary key isn't an additional modifier.
-            switch (keyCode)
-            {
-                case KeyCode.LeftControl:
-                    key.leftCtrl = false;
-                    break;
-
-                case KeyCode.RightControl:
-                    key.rightCtrl = false;
-                    break;
-
-                case KeyCode.LeftShift:
-                    key.leftShift = false;
-                    break;
-
-                case KeyCode.RightShift:
-                    key.rightShift = false;
-                    break;
-
-                case KeyCode.LeftAlt:
-                    key.leftAlt = false;
-                    break;
-
-                case KeyCode.RightAlt:
-                    key.rightAlt = false;
-                    break;
-            }
-
-            ___apply();
-                
-            ___text.text = Utils.GetDisplayName(key);
-            
-            ScreenManager.main.CloseCurrent();
-
-            return false;
-        }
+        __instance.button.onRightClick += () =>
+        {
+            customKey.SetKeys();
+            apply();
+            __instance.text.text = Utils.GetDisplayKeybind(customKey);
+        };
+        
 
         return false;
     }
 }
 
-[HarmonyPatch(typeof(KeyBinder), nameof(KeyBinder.Initialize))]
-public static class KeyBinder_Initialize_Patch
-{
-    public static void Postfix(
-        KeybindingsPC.Key key,
-        TMPro.TMP_Text ___text,
-        KeyBinder __instance)
-    {
-        __instance.button.onRightClick += () =>
-        {
-            key.key = KeyCode.None;
-
-            key.ctrl = false;
-
-            if (key is CustomKey _customKey)
-            {
-                _customKey.leftCtrl = false;
-                _customKey.rightCtrl = false;
-                _customKey.leftShift = false;
-                _customKey.rightShift = false;
-                _customKey.leftAlt = false;
-                _customKey.rightAlt = false;
-
-                ___text.text = Utils.GetDisplayName(_customKey);
-            }
-            else
-            {
-                ___text.text = "None";
-            }
-
-            Traverse
-                .Create(__instance)
-                .Field("apply")
-                .GetValue<Action>()();
-        };
-
-        if (key is CustomKey customKey)
-            ___text.text = Utils.GetDisplayName(customKey);
-    }
-}
-
-// dont let settings get nuked by reset to default
 [HarmonyPatch(typeof(KeyBinder), nameof(KeyBinder.ResetToDefault))]
 public static class KeyBinder_ResetToDefault_Patch
 {
     public static bool Prefix(
-        ref KeybindingsPC.Key ___key,
+        KeybindingsPC.Key ___key,
         KeybindingsPC.Key ___defaultKey,
         Action ___apply,
         TMPro.TMP_Text ___text)
@@ -137,36 +71,18 @@ public static class KeyBinder_ResetToDefault_Patch
 
         if (___defaultKey is CustomKey defaultKey)
         {
-            key.key = defaultKey.key;
-
-            key.ctrl = defaultKey.ctrl;
-
-            key.leftCtrl = defaultKey.leftCtrl;
-            key.rightCtrl = defaultKey.rightCtrl;
-
-            key.leftShift = defaultKey.leftShift;
-            key.rightShift = defaultKey.rightShift;
-
-            key.leftAlt = defaultKey.leftAlt;
-            key.rightAlt = defaultKey.rightAlt;
+            key.SetKeys(defaultKey.keys);
         }
         else
         {
-            // Vanilla default.
-            key.key = ___defaultKey.key;
-            key.ctrl = ___defaultKey.ctrl;
-            key.leftCtrl = ___defaultKey.ctrl;
-            key.rightCtrl = false;
-
-            key.leftShift = false;
-            key.rightShift = false;
-            key.leftAlt = false;
-            key.rightAlt = false;
+            key.SetKeys(___defaultKey.ctrl
+                ? [KeyCode.LeftControl, ___defaultKey.key]
+                : [___defaultKey.key]);
         }
 
         ___apply();
-        ___text.text = Utils.GetDisplayName(key);
-        
+        ___text.text = Utils.GetDisplayKeybind(key);
+
         return false;
     }
 }
